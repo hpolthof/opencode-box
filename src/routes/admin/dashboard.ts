@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { totals, usageByModel, usageByApp, type ModelUsage } from "../../db/requests";
-import { listModelRates } from "../../catalog";
-import { estimateCost, resolveModelRate } from "../../pricing";
+import { modelCostLookup } from "../../db/requestMonitoring";
 import { Dashboard } from "../../views/dashboard";
 
 export const dashboardRouter = new Hono();
@@ -13,17 +12,8 @@ dashboardRouter.get("/", async (c) => {
   const appUsageToday = usageByApp(true);
   const appUsageAll = usageByApp(false);
 
-  const catalog = listModelRates();
-  const rateByModel = new Map(catalog.map((m) => [m.id, resolveModelRate(m.cost, m.id)]));
-  const withCost = (rows: ModelUsage[]) =>
-    rows.map((row) => {
-      const rate = rateByModel.get(row.model) ?? resolveModelRate(undefined, row.model);
-      return {
-        ...row,
-        estimatedCost: estimateCost(rate, row),
-        costEstimated: rate?.estimated ?? false,
-      };
-    });
+  const lookup = modelCostLookup();
+  const withCost = (rows: ModelUsage[]) => rows.map(row => ({ ...row, ...lookup(row.model, row) }));
 
   return c.html(
     Dashboard({

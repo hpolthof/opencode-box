@@ -258,7 +258,7 @@ export function oldestRequestDate(): string | null {
 
 export function countRequestsOlderThan(days: number): number {
   const row = db
-    .query<{ n: number }, [string]>(`SELECT COUNT(*) as n FROM requests WHERE created_at < datetime('now', ?)`)
+    .query<{ n: number }, [string]>(`SELECT COUNT(*) as n FROM requests WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)`)
     .get(`-${days} days`);
   return row?.n ?? 0;
 }
@@ -267,7 +267,7 @@ export function countRequestsOlderThan(days: number): number {
 export function purgeRequestsOlderThan(days: number): number {
   const count = countRequestsOlderThan(days);
   if (count > 0) {
-    db.query(`DELETE FROM requests WHERE created_at < datetime('now', ?)`).run(`-${days} days`);
+    db.query(`DELETE FROM requests WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)`).run(`-${days} days`);
   }
   return count;
 }
@@ -285,7 +285,7 @@ const HAS_BODY_CLAUSE = "(request_body IS NOT NULL OR response_body IS NOT NULL)
 
 export function countRequestsWithBodiesOlderThan(days: number): number {
   const row = db
-    .query<{ n: number }, [string]>(`SELECT COUNT(*) as n FROM requests WHERE created_at < datetime('now', ?) AND ${HAS_BODY_CLAUSE}`)
+    .query<{ n: number }, [string]>(`SELECT COUNT(*) as n FROM requests WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?) AND ${HAS_BODY_CLAUSE}`)
     .get(`-${days} days`);
   return row?.n ?? 0;
 }
@@ -299,7 +299,7 @@ export function countRequestsWithBodiesOlderThan(days: number): number {
 export function softPurgeRequestsOlderThan(days: number): number {
   const count = countRequestsWithBodiesOlderThan(days);
   if (count > 0) {
-    db.query(`UPDATE requests SET request_body = NULL, response_body = NULL WHERE created_at < datetime('now', ?) AND ${HAS_BODY_CLAUSE}`).run(
+    db.query(`UPDATE requests SET request_body = NULL, response_body = NULL WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?) AND ${HAS_BODY_CLAUSE}`).run(
       `-${days} days`
     );
   }
