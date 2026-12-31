@@ -54,6 +54,24 @@ export function findByHash(keyHash: string): ApiKeyRecord | null {
   return row ? rowToRecord(row) : null;
 }
 
+export function findKeyById(id: number): ApiKeyRecord | null {
+  const row = db.query<ApiKeyRow, [number]>("SELECT * FROM api_keys WHERE id = ?").get(id);
+  return row ? rowToRecord(row) : null;
+}
+
+/** Replace an active key and revoke its predecessor in the same transaction.
+ * Exactly preserves its allowlist (including null / legacy empty arrays).
+ * The new secret is returned once and never persisted. */
+export function rotateKey(id: number): { previousId: number; record: ApiKeyRecord; rawKey: string } | null {
+  return db.transaction(() => {
+    const previous = findKeyById(id);
+    if (!previous || previous.revokedAt) return null;
+    const replacement = createKey(previous.name, previous.allowedModels);
+    revokeKey(id);
+    return { previousId: id, ...replacement };
+  })();
+}
+
 export function listKeys(): ApiKeyRecord[] {
   const rows = db.query<ApiKeyRow, []>("SELECT * FROM api_keys ORDER BY created_at DESC").all();
   return rows.map(rowToRecord);
@@ -74,7 +92,7 @@ export function touchLastUsed(id: number): void {
 
 export function countRevokedKeysOlderThan(days: number): number {
   const row = db
-    .query<{ n: number }, [string]>(`SELECT COUNT(*) as n FROM api_keys WHERE revoked_at IS NOT NULL AND revoked_at < datetime('now', ?)`)
+    .query<{ n: number }, [string]>(`SELECT COUNT(*) as n FROM api_keys WHERE revoked_at IS NOT NULL AND revoked_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)`)
     .get(`-${days} days`);
   return row?.n ?? 0;
 }
@@ -83,7 +101,7 @@ export function countRevokedKeysOlderThan(days: number): number {
 export function purgeRevokedKeysOlderThan(days: number): number {
   const count = countRevokedKeysOlderThan(days);
   if (count > 0) {
-    db.query(`DELETE FROM api_keys WHERE revoked_at IS NOT NULL AND revoked_at < datetime('now', ?)`).run(`-${days} days`);
+    db.query(`DELETE FROM api_keys WHERE revoked_at IS NOT NULL AND revoked_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)`).run(`-${days} days`);
   }
   return count;
 }

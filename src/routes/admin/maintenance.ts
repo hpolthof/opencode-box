@@ -1,17 +1,14 @@
 import { startPricingRefresh } from "../../piai/publicPricing";
 import { Hono } from "hono";
 import {
-  countAllRequests,
-  countRequestsOlderThan,
   exportRequestsCsv,
-  oldestRequestDate,
   purgeAllRequests,
   purgeRequestsOlderThan,
   softPurgeAllRequests,
   softPurgeRequestsOlderThan,
 } from "../../db/requests";
-import { countRevokedKeysOlderThan, purgeRevokedKeysOlderThan } from "../../db/apiKeys";
-import { getRetentionDays, getSoftPurgeEnabled, setRetentionDays, setSoftPurgeEnabled } from "../../db/settings";
+import { purgeRevokedKeysOlderThan } from "../../db/apiKeys";
+import { maintenanceStats, updateRetention } from "../../db/adminMaintenance";
 import { requestsDbSizeBytes, vacuum } from "../../db/maintenance";
 import { Maintenance } from "../../views/maintenance";
 import { modelInventoryView, startModelInventoryRefresh } from "../../piai/modelInventory";
@@ -21,8 +18,6 @@ import type { CatalogFetch } from "../../piai/modelDiscovery";
 export function createMaintenanceRouter(fetcher: CatalogFetch = fetch) {
   const maintenanceRouter = new Hono();
 
-  const PURGE_THRESHOLDS_DAYS = [7, 30, 90, 365] as const;
-
   async function loadStats(detailProvider?: string, query?: string, page?: number) {
     let inventory: Awaited<ReturnType<typeof modelInventoryView>> = { providers: [], detail: null, refreshing: false, pricing: { status: "not yet refreshed", fetchedAt: null, attemptedAt: null } };
     let inventoryError: string | undefined;
@@ -30,13 +25,7 @@ export function createMaintenanceRouter(fetcher: CatalogFetch = fetch) {
     catch { inventoryError = "Could not load provider model inventory."; }
     return {
       inventory, inventoryError,
-      totalRequests: countAllRequests(),
-      oldestRequestDate: oldestRequestDate(),
-      dbSizeBytes: requestsDbSizeBytes(),
-      retentionDays: getRetentionDays(),
-      softPurgeEnabled: getSoftPurgeEnabled(),
-      requestCountsByThreshold: PURGE_THRESHOLDS_DAYS.map((days) => ({ days, count: countRequestsOlderThan(days) })),
-      revokedKeyCountsByThreshold: PURGE_THRESHOLDS_DAYS.map((days) => ({ days, count: countRevokedKeysOlderThan(days) })),
+      ...maintenanceStats(),
     };
   }
 
@@ -79,8 +68,7 @@ export function createMaintenanceRouter(fetcher: CatalogFetch = fetch) {
 
     const days = raw === "" ? null : Number(raw);
     const soft = body.soft === "on";
-    setRetentionDays(days);
-    setSoftPurgeEnabled(soft);
+    updateRetention(days, soft);
 
     const mode = soft ? "clears request/response bodies on" : "deletes";
     return c.html(

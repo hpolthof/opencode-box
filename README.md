@@ -305,6 +305,36 @@ The gateway runs pi-ai in-process, not the Claude Code CLI. Updating the CLI wil
 gateway. SDK upgrades require rebuilding the pinned dependency in the container; there is no
 in-container self-updater.
 
+## Management MCP
+
+The existing `/mcp` endpoint still gives an inference API key access only to its own request logs.
+The separate **`/mcp/admin`** endpoint is for administrative MCP clients. In **Admin > Management MCP**
+create a named management token (default 90 days; 1–36500 days or unlimited), select explicit
+permissions and copy the secret once. Revocation is individual and takes effect on the next call.
+Connect a Streamable HTTP client using `Authorization: Bearer <management-token>`; tokens are
+not accepted in URLs, ordinary inference routes, existing request-log MCP or the web login.
+Each management token is limited to 120 requests per minute. Requests use bounded, single-message
+stateless JSON-RPC; tools are scoped both in discovery and execution. Tokens are hashed at rest.
+There is no management-token issuance or OAuth sign-in tool.
+
+Permissions can be selected individually or by group; the Safe read-only preset excludes raw
+payloads and mutations. Administrative tools cover:
+- usage summaries and grouped period metrics, active requests, filtered/paginated logs and bounded
+  metadata CSV; raw payloads, notes and errors require a separate sensitive-data permission;
+- providers, offered models, pricing, current discovery state and async catalog refresh; custom
+  provider create, update, delete and saved-endpoint connection checks (no paid inference probes);
+- aliases (existing strategies and target validation), gateway API key listing, exact model access,
+  creation, revocation and atomic rotation. A newly issued gateway key is returned once only;
+- storage/retention stats and explicit preview/confirmation for retention updates, request-log purge,
+  revoked-key purge and vacuum. Preview tickets are short-lived, actor/operation-bound and one-use;
+  a stale preview must be made again. No unfiltered SQL or filesystem access is exposed.
+
+Management credentials do not expose stored provider credentials or OAuth. Configure credentials
+via the protected web dashboard. Private-network custom endpoints are an existing supported
+admin feature; only explicitly stored endpoints may be checked, and keyed endpoint URLs cannot
+be changed via MCP. Do not grant management write/issue/purge scopes to untrusted clients.
+Log usage amounts remain cost estimates, not actual subscription bills.
+
 ## Limitations
 
 - No OpenAI function/tool-calling proxying.

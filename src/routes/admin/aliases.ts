@@ -3,7 +3,8 @@ import { createAlias, deleteAlias, listAliases, updateAlias } from "../../db/mod
 import { listCatalogModels } from "../../catalog";
 import type { ModelSummary } from "../../catalog";
 import { Aliases, type AliasFormState } from "../../views/aliases";
-import type { ModelAliasMode, ModelAliasRecord, ModelAliasTarget } from "../../types";
+import type { ModelAliasMode, ModelAliasRecord } from "../../types";
+import { validateAliasTargets } from "../../admin/aliasValidation";
 
 export const aliasesRouter = new Hono();
 
@@ -43,31 +44,9 @@ aliasesRouter.get("/aliases", async (c) => {
   return c.html(Aliases({ aliases: listAliases(), models, modelsUnreachable }) as string);
 });
 
-/**
- * Validates a submitted alias form against the pickable models. When editing,
- * a target the alias already has stays valid even if its model is unavailable
- * right now, so e.g. renaming an alias doesn't depend on every provider being up.
- */
-function validateAliasForm(
-  form: AliasFormState,
-  models: ModelSummary[],
-  existing?: ModelAliasRecord
-): { error: string } | { targets: ModelAliasTarget[] } {
-  if (!form.name) return { error: "Name is required" };
-  if (form.targets.length === 0) return { error: "Add at least one target model" };
-  const targets: ModelAliasTarget[] = [];
-  for (const row of form.targets) {
-    const matched = models.find((m) => m.id === row.model);
-    if (matched) {
-      if (!row.variant || !matched.variants?.includes(row.variant)) return { error: `Choose a valid variant for "${row.model}"` };
-      targets.push({ providerID: matched.providerID, modelID: matched.modelID, variant: row.variant });
-      continue;
-    }
-    const kept = existing?.targets.find((t) => `${t.providerID}/${t.modelID}` === row.model && t.variant === row.variant);
-    if (!kept) return { error: `Choose a model that has reasoning variants available (target ${targets.length + 1})` };
-    targets.push(kept);
-  }
-  return { targets };
+function validateAliasForm(form: AliasFormState, models: ModelSummary[], existing?: ModelAliasRecord) {
+  if (!form.name) return { error: "Name is required" } as const;
+  return validateAliasTargets(form.targets, models, existing);
 }
 
 async function readAliasForm(c: Context, mode: "add" | "edit", id?: number): Promise<AliasFormState> {

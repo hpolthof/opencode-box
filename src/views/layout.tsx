@@ -10,6 +10,7 @@ const NAV_LINKS = [
   { href: "/admin/models", label: "Models" },
   { href: "/admin/aliases", label: "Aliases" },
   { href: "/admin/maintenance", label: "Maintenance" },
+  { href: "/admin/management-tokens", label: "Management MCP" },
 ];
 
 export const Layout: FC<PropsWithChildren<{ title: string; subtitle?: string }>> = ({ title, subtitle, children }) => {

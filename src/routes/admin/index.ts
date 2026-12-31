@@ -9,6 +9,7 @@ import { requestsLogRouter } from "./requestsLog";
 import { providersRouter } from "./providers";
 import { playgroundRouter } from "./playground";
 import { modelsRouter } from "./models";
+import { managementTokensRouter } from "./managementTokens";
 import { maintenanceRouter } from "./maintenance";
 
 export const adminRouter = new Hono();
@@ -50,3 +51,4 @@ adminRouter.route("/", playgroundRouter);
 adminRouter.route("/", modelsRouter);
 adminRouter.route("/", aliasesRouter);
 adminRouter.route("/", maintenanceRouter);
+adminRouter.route("/", managementTokensRouter);

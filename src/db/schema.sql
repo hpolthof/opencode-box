@@ -106,3 +106,19 @@ CREATE TABLE IF NOT EXISTS provider_model_inventory (
   status TEXT NOT NULL,
   message TEXT NOT NULL
 );
+
+-- Independent, bearer-only management MCP credentials. Never usable as
+-- inference API keys or web sessions. Only a hash of the random secret is stored.
+CREATE TABLE IF NOT EXISTS management_mcp_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  token_prefix TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  scopes TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT,
+  revoked_at TEXT,
+  last_used_at TEXT,
+  rate_window INTEGER NOT NULL DEFAULT 0,
+  rate_count INTEGER NOT NULL DEFAULT 0
+);

@@ -1,8 +1,7 @@
 import { Hono } from "hono";
 import { listActiveRequests } from "../../activeRequests";
 import { queryRequests } from "../../db/requests";
-import { listModelRates } from "../../catalog";
-import { estimateCost, resolveModelRate } from "../../pricing";
+import { modelCostLookup } from "../../db/requestMonitoring";
 import { RequestsLog } from "../../views/requestsLog";
 
 export const requestsLogRouter = new Hono();
@@ -21,17 +20,8 @@ requestsLogRouter.get("/requests", async (c) => {
 
   const { rows, total } = queryRequests({ model, appName: app, status, page, pageSize: PAGE_SIZE });
 
-  const catalog = listModelRates();
-  const rateByModel = new Map(catalog.map((m) => [m.id, resolveModelRate(m.cost, m.id)]));
-
-  const rowsWithCost = rows.map((row) => {
-    const rate = rateByModel.get(row.model) ?? resolveModelRate(undefined, row.model);
-    return {
-      ...row,
-      estimatedCost: estimateCost(rate, row),
-      costEstimated: rate?.estimated ?? false,
-    };
-  });
+  const lookup = modelCostLookup();
+  const rowsWithCost = rows.map(row => ({ ...row, ...lookup(row.model, row) }));
   const totalCost = rowsWithCost.reduce((sum, row) => (row.estimatedCost !== null ? sum + row.estimatedCost : sum), 0);
   const anyCostKnown = rowsWithCost.some((row) => row.estimatedCost !== null);
 
