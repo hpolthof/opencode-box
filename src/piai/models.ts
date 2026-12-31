@@ -6,6 +6,8 @@ import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { deleteCustomProvider, getCustomProvider, insertCustomProvider, listCustomProviders, updateCustomProvider, type CustomModelSpec, type CustomProviderRecord } from "../db/customProviders";
 import { SqliteCredentialStore } from "../db/piCredentials";
 import { buildCustomProvider, CustomProviderError } from "./customProviders";
+import { hasVerifiedOpenAISubscriptionInventory, withModelInventory } from "./inventoryPolicy";
+import { clearModelInventory } from "../db/modelInventory";
 
 /**
  * The gateway's model backend: providers called in-process through pi-ai
@@ -28,9 +30,9 @@ export function getPiModels(): MutableModels {
   if (!models) {
     credentialStore = new SqliteCredentialStore();
     models = createModels({ credentials: credentialStore });
-    models.setProvider(openaiProvider());
-    models.setProvider(anthropicProvider());
-    models.setProvider(openrouterProvider());
+    models.setProvider(withModelInventory(openaiProvider()));
+    models.setProvider(withModelInventory(anthropicProvider()));
+    models.setProvider(withModelInventory(openrouterProvider()));
     for (const record of listCustomProviders()) models.setProvider(buildCustomProvider(record));
   }
   return models;
@@ -53,6 +55,7 @@ export function editCustomProvider(record: CustomProviderRecord): void {
 export function removeCustomProvider(id: string): void {
   if (!getCustomProvider(id)) return;
   deleteCustomProvider(id);
+  clearModelInventory(id);
   getPiModels().deleteProvider(id);
 }
 
@@ -106,6 +109,7 @@ export async function isChatGPTSignIn(): Promise<boolean> {
 async function withoutUnsupportedSubscriptionModels(models: readonly Model<Api>[]): Promise<Model<Api>[]> {
   if (!models.some((m) => m.provider === "openai")) return [...models];
   if (!(await isChatGPTSignIn())) return [...models];
+  if (hasVerifiedOpenAISubscriptionInventory(await credentialStore?.read("openai"))) return [...models];
   return models.filter((m) => m.provider !== "openai" || CHATGPT_SUBSCRIPTION_MODEL_IDS.has(m.id));
 }
 

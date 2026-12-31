@@ -45,7 +45,7 @@ export const Models: FC<ModelsProps> = ({ models, unreachable }) => {
   const providerIDs = Array.from(new Set(rows.map((m) => m.providerID))).sort();
 
   return (
-    <Layout title="Models" subtitle="Every model currently available from a connected provider.">
+    <Layout title="Models" subtitle="Models currently offered by the gateway from connected providers.">
       {unreachable && <div class="banner error">Could not load the model list. Check the server log.</div>}
 
       {!unreachable && (
@@ -70,8 +70,8 @@ export const Models: FC<ModelsProps> = ({ models, unreachable }) => {
             <span id="model-count">{rows.length}</span> of {rows.length} models
           </p>
           <p class="muted">
-            Prices are $/1M tokens, input / output. <span class="pill pill-muted">~</span> marks an estimate, used
-            where the model catalog doesn't list the model's real price.
+            <a href="/admin/maintenance#model-inventory">Refresh provider model inventories</a>. A listed model is not a guarantee of inference entitlement. Prices are $/1M tokens, input / output. <span class="pill pill-muted">~</span> marks an estimate, used
+            where the SDK catalog doesn't list a price. Models.dev rates are current public list prices, not subscription charges. Historical request estimates are unchanged.
           </p>
 
           <div class="table-card">
@@ -81,13 +81,13 @@ export const Models: FC<ModelsProps> = ({ models, unreachable }) => {
                   <th>Name</th>
                   <th>Model ID</th>
                   <th>Provider</th>
-                  <th>$/1M input / output</th>
+                  <th>$/1M input / output</th><th>Models.dev public rates ($/1M)</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 && (
                   <tr>
-                    <td colspan={4} class="muted">
+                    <td colspan={5} class="muted">
                       No models found
                     </td>
                   </tr>
@@ -105,6 +105,11 @@ export const Models: FC<ModelsProps> = ({ models, unreachable }) => {
                             (rate.cacheRead !== rate.input ? ` (cached $${rate.cacheRead.toFixed(3)})` : "")
                           : "-"}
                       </td>
+                      <td class="mono">{model.publicRate ? <>
+                        ${model.publicRate.rate.input} / ${model.publicRate.rate.output}<br/>
+                        Cache read {model.publicRate.rate.cacheRead ?? "—"}, write {model.publicRate.rate.cacheWrite ?? "—"}<br/>
+                        <span class="muted">{model.publicRate.applicability === "reference-only" ? "Reference only (subscription)" : "API list price"} · {model.publicRate.fetchedAt}</span>
+                      </> : "—"}</td>
                     </tr>
                   );
                 })}

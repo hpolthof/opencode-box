@@ -18,7 +18,8 @@ describe("OpenAI models by auth type", () => {
     await withOpenAICredential({ type: "oauth", access: "a", refresh: "r", expires: Date.now() + 3_600_000 });
     const ids = (await listPiModels()).map((m) => m.id);
     expect(ids).toContain("openai/gpt-5.6-luna");
-    expect(ids).toContain("openai/gpt-5.5");
+    expect(ids).toContain("openai/gpt-6.3-astra");
+    expect(ids).not.toContain("openai/gpt-5.5"); // removed from the current SDK subscription fallback
     expect(ids).not.toContain("openai/gpt-5.4-mini");
     expect(ids).not.toContain("openai/gpt-4o");
     expect(await findPiModel("openai/gpt-5.4-mini")).toBeNull();
