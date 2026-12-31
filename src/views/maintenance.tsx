@@ -1,5 +1,7 @@
 import type { FC } from "hono/jsx";
 import { Layout } from "./layout";
+import type { InventoryDetail, InventoryProviderView, modelInventoryView } from "../piai/modelInventory";
+import packageInfo from "../../package.json";
 
 interface MaintenanceProps {
   totalRequests: number;
@@ -9,6 +11,8 @@ interface MaintenanceProps {
   softPurgeEnabled: boolean;
   requestCountsByThreshold: { days: number; count: number }[];
   revokedKeyCountsByThreshold: { days: number; count: number }[];
+  inventory?: Awaited<ReturnType<typeof modelInventoryView>>;
+  inventoryError?: string;
   success?: string;
   error?: string;
 }
@@ -35,10 +39,22 @@ const STYLE = `
   .maint-card form + form { margin-top: 0.9rem; }
   .maint-check { display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: var(--fg-muted); cursor: pointer; width: 100%; margin-top: 0.5rem; }
   .maint-check input { accent-color: var(--accent); margin: 0; }
+  .inventory-section { margin: 1.5rem 0 2rem; }
+  .inventory-section .table-card { overflow-x: auto; }
+  .inventory-section td { vertical-align: top; }
+  .inventory-section .inventory-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: .85rem; }
+  .inventory-section .inventory-actions form { margin: 0; }
+  .inventory-section .inventory-detail { margin-top: 1.1rem; }
+  .inventory-section .inventory-detail td { overflow-wrap: anywhere; max-width: 24rem; }
+  .inventory-section .inventory-time { white-space: nowrap; }
+  .inventory-section .inventory-note { max-width: 52rem; }
 `;
 
 const SCRIPT = `
 (function () {
+  if (document.getElementById("inventory-refreshing") && window.location.hash === "#model-inventory") {
+    setTimeout(function () { window.location.reload(); }, 1800);
+  }
   document.querySelectorAll("form.purge-form").forEach(function (form) {
     form.addEventListener("submit", function (e) {
       var select = form.querySelector("select[name=scope]");
@@ -56,6 +72,81 @@ const SCRIPT = `
 })();
 `;
 
+function scopeLabel(scope: InventoryProviderView["scope"]): string {
+  return scope === "official" ? "Official API" : scope === "openai-subscription" ? "ChatGPT account API" : scope === "sdk-bundled" ? "SDK only" : scope === "custom" ? "Custom endpoint" : "—";
+}
+
+function inventoryUrl(provider: string, page = 1, query = ""): string {
+  const params = new URLSearchParams({ inventory: provider, page: String(page) });
+  if (query) params.set("q", query);
+  return `/admin/maintenance?${params}#model-inventory`;
+}
+
+const ModelInventory: FC<Awaited<ReturnType<typeof modelInventoryView>>> = ({ providers, detail, refreshing, pricing }) => (
+  <section id="model-inventory" class="inventory-section maint-card">
+    <h3>Provider model inventory</h3>
+    {refreshing && <p id="inventory-refreshing" class="hint" role="status">Refreshing providers. This page checks progress automatically when opened from the refresh action.</p>}
+    <p class="hint inventory-note">Refresh the documented model-list API for configured providers. The gateway offers only compatible IDs from a verified listing for the same credential. A failed refresh keeps the last successful set. This is a read-only catalog request, not an inference test, and does not change aliases, API-key grants or provider credentials; a target no longer listed by its provider may no longer be offered. SDK {packageInfo.dependencies["@earendil-works/pi-ai"]}.</p>
+    <p class="hint inventory-note">Eligible Sign in with ChatGPT credentials use the official account catalog. Legacy ChatGPT and Claude subscription token modes without a verified listing: the bundled SDK catalog is shown; availability for your account is not verified. Custom endpoint inventory is advisory and does not overwrite your manually selected models or reasoning levels. Newly listed IDs without supported metadata remain catalog-only.</p>
+    <div class="inventory-actions">
+      <form method="post" action="/admin/maintenance/refresh-models">
+        <input type="hidden" name="provider" value="*" />
+        <button type="submit" disabled={!providers.some((p) => p.configured)}>Refresh all providers</button>
+      </form>
+      <form method="post" action="/admin/maintenance/refresh-pricing">
+        <button type="submit">Refresh public catalog and rates</button>
+      </form>
+      <a href="/admin/models">Open gateway models →</a>
+    </div>
+    <p class="hint">Models.dev public catalog: {pricing.status}. Last successful fetch: {pricing.fetchedAt ?? "—"}. Rates are USD per million tokens, reference only for subscriptions (not charges). Never used to establish account entitlement or recalculate historical usage.</p>
+    <div class="table-card">
+      <table>
+        <thead><tr><th>Provider</th><th>Status / source</th><th>Inventory</th><th>Last refresh</th><th>Action</th></tr></thead>
+        <tbody>
+          {providers.map((provider) => (
+            <tr>
+              <td><strong>{provider.name}</strong><br/><span class="mono muted">{provider.id}</span></td>
+              <td>
+                <span class={`pill ${provider.status === "ready" ? "" : "pill-muted"}`}>{provider.status}</span> <span class="muted">{scopeLabel(provider.scope)}</span>
+                <p class="hint">{provider.message}</p>
+              </td>
+              <td>{provider.listed} listed<br/>{provider.offered} offered by gateway<br/>{provider.catalogOnly} catalog-only / not offered</td>
+              <td class="inventory-time"><span class="muted">Last attempt</span><br/>{provider.lastAttempt ?? "—"}<br/><span class="muted">Last good</span><br/>{provider.lastSuccess ?? "—"}</td>
+              <td>
+                <form method="post" action="/admin/maintenance/refresh-models"><input type="hidden" name="provider" value={provider.id} /><button type="submit" disabled={!provider.configured || provider.status === "refreshing"}>Refresh</button></form>
+                <a href={inventoryUrl(provider.id)}>View models →</a>
+              </td>
+            </tr>
+          ))}
+          {!providers.length && <tr><td colspan={5} class="muted">No providers configured</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    {detail && <div class="inventory-detail">
+      <h3>Inventory: {detail.provider}</h3>
+      <form method="get" action="/admin/maintenance" class="maint-row">
+        <input type="hidden" name="inventory" value={detail.provider} />
+        <input name="q" value={detail.query} placeholder="Search model ID, name or status" style="min-width: 220px;" />
+        <button type="submit">Search</button>
+        <a href="/admin/maintenance#model-inventory">Close details</a>
+      </form>
+      <p class="hint">{detail.filtered} of {detail.total} models · Page {detail.page} of {detail.pages}</p>
+      <div class="table-card">
+        <table>
+          <thead><tr><th>Model ID</th><th>Name</th><th>Availability</th><th>Public rates ($/1M)</th></tr></thead>
+          <tbody>{detail.models.map((model) => <tr><td class="mono">{model.id}</td><td>{model.name}</td><td>{model.status}</td><td>{model.price ? <>{model.price.applicability === "reference-only" ? "API reference (subscription)" : "API list price"}<br/>Input ${model.price.rate.input} / output ${model.price.rate.output}<br/>Cache read {model.price.rate.cacheRead ?? "—"}, write {model.price.rate.cacheWrite ?? "—"}<br/><span class="muted">models.dev · {model.price.fetchedAt}</span></> : "—"}</td></tr>)}
+            {!detail.models.length && <tr><td colspan={4} class="muted">No matching models</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div class="maint-row" style="margin-top: .6rem;">
+        {detail.page > 1 && <a href={inventoryUrl(detail.provider, detail.page - 1, detail.query)}>← Previous</a>}
+        {detail.page < detail.pages && <a href={inventoryUrl(detail.provider, detail.page + 1, detail.query)}>Next →</a>}
+      </div>
+    </div>}
+  </section>
+);
+
 export const Maintenance: FC<MaintenanceProps> = ({
   totalRequests,
   oldestRequestDate,
@@ -64,15 +155,20 @@ export const Maintenance: FC<MaintenanceProps> = ({
   softPurgeEnabled,
   requestCountsByThreshold,
   revokedKeyCountsByThreshold,
+  inventory,
+  inventoryError,
   success,
   error,
 }) => {
   return (
-    <Layout title="Maintenance" subtitle="Keep the gateway's own storage in check — purge old logs, reclaim disk space, and set an automatic retention policy.">
+    <Layout title="Maintenance" subtitle="Refresh provider model inventories and keep the gateway's own storage in check.">
       <style dangerouslySetInnerHTML={{ __html: STYLE }}></style>
 
       {error && <div class="banner error">{error}</div>}
       {success && <div class="banner success">{success}</div>}
+
+      {inventoryError && <div class="banner error">{inventoryError}</div>}
+      {inventory && <ModelInventory {...inventory} />}
 
       <div class="stat-row">
         <div class="stat-card">

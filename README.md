@@ -253,12 +253,57 @@ runs at its lowest level.
 - **Providers** - connect providers with an API key or a subscription sign-in, or add any number of custom OpenAI-compatible endpoints (base URL, optional API key, model IDs; models are addressed as `<id>/<model>`).
 - **Models** - every model the connected providers offer, with pricing.
 - **Aliases** - see above.
-- **Maintenance** - keeps the gateway's own SQLite database from growing unbounded: purge request
+- **Maintenance** - refresh provider model inventories and keep the gateway's own SQLite database from growing unbounded: purge request
   logs (by age or all at once), purge old revoked API keys, set a retention period so purging runs
   automatically every hour, vacuum the database to reclaim disk space, and export the request log
   as CSV before purging. Both the automatic and manual purge have a "soft purge" checkbox that
   clears just the stored request/response bodies instead of deleting the row, so token/latency/model
   stats stay intact forever while the bulk of the storage (the bodies) still gets freed.
+
+### Model inventory refresh
+
+In **Admin > Maintenance > Provider model inventory**, refresh an individual provider or all configured
+providers. The gateway makes only read-only model-list requests, never billable completion probes:
+
+- OpenAI API keys: the official `GET https://api.openai.com/v1/models`.
+- Eligible Sign in with ChatGPT OAuth credentials: the [official account model catalog](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference),
+  using the same token-sharing access token and only models marked for display. Legacy credentials
+  without the required scopes must reconnect before using this path.
+- Anthropic API keys: the official paginated `GET https://api.anthropic.com/v1/models`.
+- OpenRouter API keys (including its OAuth-issued API key): the authenticated
+  `GET https://openrouter.ai/api/v1/models/user` catalog.
+- Custom OpenAI-compatible endpoints: `GET <configured base URL>/models`, advisory only. Existing
+  configured IDs, reasoning variants, aliases and keys are preserved.
+
+A successful official inventory applies to the **same credential** and narrows the available model
+list to provider-listed IDs whose transport is supported. Bundled pi-ai metadata is retained. Newly
+listed OpenRouter chat models are offered only if the official response explicitly declares chat
+completions and supplies text modalities, context and output limits, and valid pricing; unknown
+reasoning levels are not invented. Other unknown identifiers remain visible as catalog-only and need
+an SDK update before they can be used. No existing alias target or API-key allow-list is deleted.
+A failed or partial refresh preserves the last good snapshot and displays the error and last successful
+date. A changed credential/endpoint needs a fresh inventory; the old credential's filtered list is
+not reused for the new one. The persisted snapshot contains no credential, just a keyed fingerprint
+and normalized metadata. Actual inference entitlement, quota, billing and individual model
+compatibility are still decided by the provider.
+
+For legacy ChatGPT/Claude subscription sign-in and other token modes that do not have a verified supported
+model-list endpoint in this gateway, the inventory is limited to the installed SDK's bundled
+catalog. It is not a live check of your subscription entitlement. The pinned pi-ai dependency
+must still be updated separately when it introduces new provider transports or subscription models.
+
+The separate **Refresh public catalog and rates** action downloads the [models.dev public
+catalog](https://github.com/anomalyco/models.dev) without credentials. It adds public model IDs to
+the maintenance inventory as advisory information and exact provider/model USD per million
+input, output, cache read and cache write rates where published. Dates and source are shown, unknown
+rates are not treated as free, and a failed refresh retains the last complete catalog. Subscription
+rates are reference API values, not the actual marginal cost of a subscription. Public listings
+never add runtime support or prove account entitlement; existing request-log estimates are not
+recalculated from these new rates.
+
+The gateway runs pi-ai in-process, not the Claude Code CLI. Updating the CLI will not update this
+gateway. SDK upgrades require rebuilding the pinned dependency in the container; there is no
+in-container self-updater.
 
 ## Limitations
 

@@ -93,3 +93,16 @@ CREATE TABLE IF NOT EXISTS custom_providers (
   models     TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+
+-- Read-only provider model inventories and last-known-good catalog metadata.
+-- Fingerprint is a keyed digest of the credential/configuration, not a credential.
+CREATE TABLE IF NOT EXISTS provider_model_inventory (
+  provider_id TEXT PRIMARY KEY,
+  scope TEXT,
+  fingerprint TEXT,
+  entries TEXT NOT NULL DEFAULT '[]',
+  last_success TEXT,
+  last_attempt TEXT NOT NULL,
+  status TEXT NOT NULL,
+  message TEXT NOT NULL
+);
